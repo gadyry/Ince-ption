@@ -1,0 +1,176 @@
+services:
+
+# -----  [nginx] - the entry point(443)  -----
+  nginx:
+    container_name: nginx
+    build:
+      context: ./requirements/nginx
+      dockerfile: Dockerfile
+    image: nginx
+    ports:
+      - "443:443"
+    networks:
+      - inception_net
+    volumes:
+      - wordpress_data:/var/www/html:ro  # Read-only access to WP files
+      - ./requirements/bonus/static-website/conf/index.html:/var/www/static/index.html:r
+    depends_on:
+      - wordpress
+    restart: unless-stopped
+
+# ----- [WP] - php-fpm (port 9000, internal) -----
+  wordpress:
+    container_name: wordpress
+    build:
+      context: ./requirements/wordpress
+      dockerfile: Dockerfile
+    image: wordpress
+    expose:
+      - "9000"
+    networks:
+      - inception_net
+    secrets:
+      - db_password
+      - wp_admin_password
+      - wp_user_password
+    volumes:
+      - wordpress_data:/var/www/html
+    env_file:
+      - .env
+    depends_on:
+      - mariadb
+    restart: unless-stopped
+
+# ----- [maridb] — Database (Port 3306, internal)  -----
+  mariadb:
+    container_name: mariadb
+    build:
+      context: ./requirements/mariadb
+      dockerfile: Dockerfile
+    image: mariadb
+    expose:
+      - "3306"
+    networks:
+      - inception_net
+    secrets:
+      - db_password        #  mounts host file to /run/secrets/db_password
+      - db_root_password
+
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    env_file:
+      - .env
+    restart: unless-stopped
+
+# ===== BONUS SERVICES =====
+  redis:
+    container_name: redis
+    build: 
+     context: ./requirements/bonus/redis
+     dockerfile: Dockerfile
+    image: redis
+    expose:
+      - "6379"
+    networks:
+      - inception_net
+    restart: unless-stopped 
+ 
+  ftp:
+    container_name: ftp
+    build:
+      context: ./requirements/bonus/ftp
+      dockerfile: Dockerfile
+    image: ftp
+    ports:
+      - "21:21"
+      - "30000-30009:30000-30009"  # Passive mode ports
+    networks:
+      - inception_net
+    secrets:
+      - ftp_user
+      - ftp_password
+    volumes:
+      - wordpress_data:/var/www/html    # SAME VOLUME AS WORPRESS
+    restart: unless-stopped
+
+  adminer:
+    container_name: adminer
+    build:
+      context: ./requirements/bonus/adminer
+      dockerfile: Dockerfile
+    image: adminer
+    expose:
+      - "8080"
+    networks:
+      - inception_net
+    depends_on:
+      - mariadb
+    restart: unless-stopped
+
+  static-website:
+    container_name: static-website
+    build:
+      context: ./requirements/bonus/static-website
+      dockerfile: Dockerfile
+    image: static-website
+    expose:
+      - "80"
+    networks:
+      - inception_net
+    restart: unless-stopped
+
+  cadvisor:
+      container_name: cadvisor
+      build:
+        context: ./requirements/bonus/cadvisor
+        dockerfile: Dockerfile
+      image: cadvisor
+      expose:
+        - "8080"
+      networks:
+        - inception_net
+      volumes:
+        - /:/rootfs:ro
+        - /var/run:/var/run:ro
+        - /sys:/sys:ro
+        - /var/lib/docker:/var/lib/docker:ro
+      privileged: true
+      command:
+        - --docker_only
+      restart: unless-stopped
+
+# ----  volumes  ----
+volumes:
+  wordpress_data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /home/ael-gady/data/wordpress
+  
+  mariadb_data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /home/ael-gady/data/mariadb
+
+# ----  network  ----
+networks:
+  inception_net:
+    driver: bridge
+
+# ----  secrets  ----
+secrets:
+  db_password:
+    file: ../secrets/db_password.txt
+  db_root_password:
+    file: ../secrets/db_root_password.txt
+  wp_admin_password:
+    file: ../secrets/wp_admin_password.txt
+  wp_user_password:
+    file: ../secrets/wp_user_password.txt
+  ftp_user:
+    file: ../secrets/ftp_user.txt
+  ftp_password:
+    file: ../secrets/ftp_password.txt
