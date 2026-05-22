@@ -13,7 +13,7 @@ services:
       - inception_net
     volumes:
       - wordpress_data:/var/www/html:ro  # Read-only access to WP files
-      - ./requirements/bonus/static-website/conf/index.html:/var/www/static/index.html:r
+      - ./requirements/bonus/static-website/conf/index.html:/var/www/static/index.html:ro
     depends_on:
       - wordpress
     restart: unless-stopped
